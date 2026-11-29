@@ -1,9 +1,14 @@
+// 환경 단계 하나의 배포 판정. 대상이 없는 단계는 로컬·운영은 no_targets, 스테이징은 unused다.
+export type VerdictStatus = 'passed' | 'blocked' | 'no_targets' | 'unused'
+
 export interface ProjectRes {
   id: number
   name: string
   description: string
   stack: string[]
   target_count: number
+  // 단계마다 판정 결과만. 예: { local: 'blocked', staging: 'unused', prod: 'no_targets' }
+  verdicts: Record<TargetEnvironment, VerdictStatus>
   created_at: string
 }
 
@@ -32,12 +37,42 @@ export interface TargetRes {
   created_at: string
 }
 
+// 판정의 칸 하나(대상 × 모듈)의 가장 최근에 끝난 결과. 실행 중·취소된 실행은 결과로 치지 않는다.
+export interface VerdictCellRes {
+  target_id: number
+  target_name: string
+  module: string
+  module_label: string
+  // 결과가 없으면(점검 안 함) 번호들과 finished_at이 null이고 status가 'none'이다.
+  run_id: number | null
+  scan_id: number | null
+  status: 'passed' | 'found' | 'failed' | 'none'
+  status_label: string
+  finished_at: string | null
+  // 결과가 7일 지났다.
+  stale: boolean
+}
+
+export interface StageVerdictRes {
+  environment: TargetEnvironment
+  environment_label: string
+  status: VerdictStatus
+  status_label: string
+  // 불가 이유. 통과면 비어 있다.
+  reasons: string[]
+  // 배포를 막지는 않는 참고(낮음·정보 발견)
+  warnings: string[]
+  cells: VerdictCellRes[]
+}
+
 export interface ProjectDetailRes {
   id: number
   name: string
   description: string
   stack: string[]
   targets: TargetRes[]
+  // 로컬, 스테이징, 운영 순서
+  verdicts: StageVerdictRes[]
   created_at: string
 }
 
