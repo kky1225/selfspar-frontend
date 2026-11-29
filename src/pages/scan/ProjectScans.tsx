@@ -14,7 +14,7 @@ import {
   Typography,
 } from '@mui/material'
 import axios from 'axios'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import { fetchScans, startScan } from '../../api/scan/ScanApi.ts'
 import type { ScanSummaryRes } from '../../type/ScanType.ts'
@@ -22,10 +22,12 @@ import { formatDateTime, isActive, POLL_INTERVAL } from '../../utils/scan.ts'
 
 interface Props {
   projectId: number
+  // 실행 중인 점검이 생기거나 모두 끝나면 알린다. 프로젝트 상세가 판정을 다시 불러오는 데 쓴다.
+  onActiveChange?: (active: boolean) => void
 }
 
 // 프로젝트 상세 아래쪽의 점검 영역. 전체 점검 실행 버튼과 최근 점검 목록.
-export default function ProjectScans({ projectId }: Props) {
+export default function ProjectScans({ projectId, onActiveChange }: Props) {
   const navigate = useNavigate()
   // null이면 아직 불러오는 중이다.
   const [scans, setScans] = useState<ScanSummaryRes[] | null>(null)
@@ -33,21 +35,39 @@ export default function ProjectScans({ projectId }: Props) {
   const [startError, setStartError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
+  // effect 안에서 부르지만 부모가 넘긴 최신 함수를 쓴다. 함수가 바뀌어도 목록을 다시 불러오지 않는다.
+  const notifyActiveChange = useEffectEvent((active: boolean) => onActiveChange?.(active))
+
   useEffect(() => {
     let ignore = false
     let timer: number | undefined
+    // 바로 전에 불러왔을 때 실행 중인 점검이 있었는지. 바뀔 때만 알린다.
+    // 상세 화면이 프로젝트를 받은 뒤 이 첫 조회 사이에 점검이 끝나면 알림이 가지 않아 판정이 한 번 늦을 수 있다.
+    // 응답 한 번 오가는 짧은 순간이라 감수한다. 새로고침하면 맞는 판정이 나온다.
+    let wasActive = false
     const load = () => {
       fetchScans(String(projectId))
         .then((data) => {
           if (ignore) return
           setScans(data)
+          setLoadError(null)
+          const active = data.some((scan) => isActive(scan.status))
+          if (active !== wasActive) {
+            wasActive = active
+            notifyActiveChange(active)
+          }
           // 실행 중인 점검이 있으면 잠시 뒤에 다시 불러와 진행 상황을 갱신한다.
-          if (data.some((scan) => isActive(scan.status))) {
+          if (active) {
             timer = window.setTimeout(load, POLL_INTERVAL)
           }
         })
         .catch(() => {
-          if (!ignore) setLoadError('점검 기록을 불러오지 못했습니다.')
+          if (ignore) return
+          setLoadError('점검 기록을 불러오지 못했습니다.')
+          // 실행 중인 점검을 지켜보던 중이면 계속 다시 불러온다. 멈추면 점검이 끝난 걸 알 수 없다.
+          if (wasActive) {
+            timer = window.setTimeout(load, POLL_INTERVAL)
+          }
         })
     }
     load()
