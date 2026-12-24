@@ -1,3 +1,5 @@
+import type { UncheckedGroupRes } from './ScanType.ts'
+
 // 환경 단계 하나의 배포 판정. 대상이 없는 단계는 로컬·운영은 no_targets, 스테이징은 unused다.
 export type VerdictStatus = 'passed' | 'blocked' | 'no_targets' | 'unused'
 
@@ -51,6 +53,8 @@ export interface VerdictCellRes {
   finished_at: string | null
   // 결과가 7일 지났다.
   stale: boolean
+  // 최신 결과에서 확인하지 못한 규칙 묶음. 오탐·위험 수용으로 정한 규칙도 담기며, 판정에서만 빠진다.
+  unchecked: UncheckedGroupRes[]
 }
 
 export interface StageVerdictRes {

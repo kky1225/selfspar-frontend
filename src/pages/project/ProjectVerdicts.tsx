@@ -3,6 +3,7 @@ import { Link as RouterLink } from 'react-router-dom'
 import type { StageVerdictRes, VerdictCellRes, VerdictStatus } from '../../type/ProjectType.ts'
 import { formatDateTime } from '../../utils/scan.ts'
 import { cellChipStyle, verdictChipStyle } from '../../utils/verdict.ts'
+import UncheckedChip from '../scan/UncheckedChip.tsx'
 
 interface Props {
   projectId: number
@@ -24,8 +25,9 @@ function VerdictCell({ projectId, cell }: { projectId: number; cell: VerdictCell
       <Typography variant="body2">
         {cell.target_name} · {cell.module_label}
       </Typography>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
         <Chip size="small" label={cell.status_label} {...cellChipStyle(cell.status)} />
+        <UncheckedChip groups={cell.unchecked} title={`${cell.target_name} · ${cell.module_label}`} />
         {cell.scan_id !== null && (
           <Link
             component={RouterLink}
