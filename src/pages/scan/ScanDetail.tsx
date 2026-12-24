@@ -28,6 +28,7 @@ import { cancelScan, fetchScan, startRescan } from '../../api/scan/ScanApi.ts'
 import type { ScanDetailRes, ModuleRunRes } from '../../type/ScanType.ts'
 import { formatDateTime, isActive, POLL_INTERVAL } from '../../utils/scan.ts'
 import FindingsDialog from './FindingsDialog.tsx'
+import UncheckedChip from './UncheckedChip.tsx'
 
 interface RunChipProps {
   run: ModuleRunRes
@@ -146,12 +147,9 @@ export default function ScanDetail() {
   // 발견은 건수를 더하고, 실패는 칸 수를 센다.
   const findingCount = scan.runs.reduce((sum, run) => sum + run.finding_count, 0)
   const failedCount = scan.runs.filter((run) => run.status === 'failed').length
-  // 지금 이 대상에 해당하는 모듈인지. 점검 뒤에 모듈이 없어졌거나 대상 종류가 바뀐 칸은 다시 점검할 수 없다.
-  const applies = (targetId: number, moduleKey: string) => {
-    const kind = scan.targets.find((target) => target.id === targetId)?.kind
-    const module = scan.modules.find((module) => module.key === moduleKey)
-    return kind !== undefined && module !== undefined && module.kinds.includes(kind)
-  }
+  // 지금 이 대상에 해당하는 모듈인지. 점검 뒤에 모듈이 없어졌거나 대상의 종류·환경이 바뀐 칸은 다시 점검할 수 없다.
+  const applies = (targetId: number, moduleKey: string) =>
+    scan.targets.find((target) => target.id === targetId)?.modules.includes(moduleKey) ?? false
   // 버튼으로 다시 점검할 칸. 다시 점검할 수 없는 칸이 섞이면 서버가 요청 전체를 거절하므로 미리 뺀다.
   const failedRuns = scan.runs.filter((run) => run.status === 'failed' && applies(run.target, run.module))
   const foundRuns = scan.runs.filter((run) => run.status === 'found' && applies(run.target, run.module))
@@ -314,20 +312,31 @@ export default function ScanDetail() {
                 {scan.modules.map((module) => {
                   const run = runByCell.get(`${target.id}:${module.key}`)
                   let cell
+                  const cellTitle = `${target.name} · ${module.label}`
                   if (run && selecting && applies(run.target, run.module)) {
                     // 고르는 중에는 칸을 눌러도 창을 열지 않고 체크만 바꾼다.
                     cell = (
                       <FormControlLabel
                         sx={{ mr: 0 }}
                         control={<Checkbox size="small" checked={selected.has(run.id)} onChange={() => toggle(run.id)} />}
-                        label={<RunChip run={run} />}
+                        label={
+                          <Box component="span" sx={{ display: 'inline-flex', gap: 0.5 }}>
+                            <RunChip run={run} />
+                            <UncheckedChip groups={run.unchecked} title={cellTitle} clickable={false} />
+                          </Box>
+                        }
                       />
                     )
                   } else if (run) {
-                    cell = <RunChip run={run} onShowError={setErrorRun} onShowFindings={setFindingRun} />
-                  } else if (isRescan && module.kinds.includes(target.kind)) {
-                    // 재점검에서 해당하는 모듈인데 칸이 없다: 고르지 않은 칸이다.
-                    // 전체 점검에서 칸이 없는 것은 점검 뒤에 생긴 모듈이라 '–'로 둔다.
+                    cell = (
+                      <Box component="span" sx={{ display: 'inline-flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <RunChip run={run} onShowError={setErrorRun} onShowFindings={setFindingRun} />
+                        <UncheckedChip groups={run.unchecked} title={cellTitle} />
+                      </Box>
+                    )
+                  } else if (isRescan && target.modules.includes(module.key)) {
+                    // 재점검에서 해당하는 모듈인데 칸이 없다: 고르지 않았거나, 지난 점검 뒤에 해당하게 된 칸이다.
+                    // 전체 점검에서 칸이 없는 것은 점검 뒤에 모듈이 생겼거나 대상의 환경이 바뀐 것이라 '–'로 둔다.
                     cell = <Chip size="small" variant="outlined" label="점검 안 함" sx={{ color: 'text.disabled' }} />
                   } else {
                     cell = (
@@ -349,8 +358,11 @@ export default function ScanDetail() {
       </TableContainer>
 
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-        – 는 그 대상에 해당하지 않는 점검입니다.{isRescan && ' 점검 안 함은 이번 재점검에서 고르지 않은 칸입니다.'} 발견
-        칸을 누르면 발견 목록을, 실패 칸을 누르면 오류 내용을 볼 수 있습니다.
+        {isRescan
+          ? '– 는 그 대상에 해당하지 않는 점검입니다. 점검 안 함은 이번 재점검에서 돌리지 않은 칸입니다.'
+          : '– 는 그 대상에 해당하지 않거나 점검할 때는 해당하지 않던 점검입니다.'}{' '}
+        발견 칸을 누르면 발견 목록을, 실패 칸을 누르면 오류 내용을, 일부 확인 못 함을 누르면 확인하지 못한 규칙과 원인을 볼 수
+        있습니다.
       </Typography>
 
       {findingRun && (
